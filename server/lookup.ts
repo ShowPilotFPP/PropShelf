@@ -1,10 +1,13 @@
 import * as cheerio from 'cheerio';
 import type { FieldSource, LookupOption, LookupResult, LookupVariant } from '../shared/types.js';
-import { safeFetch, FetchError, assertPublicUrl } from './net.js';
+import { politeFetch, FetchError, assertPublicUrl, type FetchOptions, type FetchedBody } from './net.js';
 import { parseXModelBytes } from './xmodel.js';
 import { directDownloadUrl, productPath, rankCandidates, specTokens, type ModelCandidate } from '../shared/match.js';
 
-type Fetcher = typeof safeFetch;
+type Fetcher = (url: string, opts?: FetchOptions) => Promise<FetchedBody>;
+
+/** How long to reuse a store's models page or a model file: they rarely change. */
+const LONG_CACHE_MS = 12 * 3600_000;
 
 export function parsePrice(v: unknown): number | undefined {
   if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? v : undefined;
@@ -231,8 +234,8 @@ export function candidatesFromPage(html: string, pageUrl: string): ModelCandidat
 }
 
 /** Download a model from a link (handles Google Drive/Dropbox share links and zips). */
-export async function fetchModel(link: string, nameHint: string, fetcher: Fetcher = safeFetch) {
-  const file = await fetcher(directDownloadUrl(link), { maxBytes: 15 * 1024 * 1024, timeoutMs: 20_000, accept: '*/*' });
+export async function fetchModel(link: string, nameHint: string, fetcher: Fetcher = politeFetch) {
+  const file = await fetcher(directDownloadUrl(link), { maxBytes: 15 * 1024 * 1024, timeoutMs: 20_000, accept: '*/*', cacheMs: LONG_CACHE_MS });
   if (looksLikeHtml(file.bytes)) {
     const err = new FetchError('That link opens a web page, not a model file.') as FetchError & { html?: string; finalUrl?: string };
     err.html = file.text();
@@ -478,7 +481,9 @@ export function variantForLabel(r: LookupResult, label: string): LookupVariant |
 }
 
 /** Look up a product link and return everything we could fill in, with where each value came from. */
-export async function lookupUrl(raw: string, fetcher: Fetcher = safeFetch): Promise<LookupResult> {
+export async function lookupUrl(raw: string, fetcher: Fetcher = politeFetch, opts: { priceOnly?: boolean } = {}): Promise<LookupResult> {
+  // Price checks want a fresh price but nothing else: no models page, no model download, no AI.
+  const fresh: FetchOptions = opts.priceOnly ? { cacheMs: 60_000 } : {};
   const url = await assertPublicUrl(raw.trim());
   const pageUrl = url.toString();
   let r: LookupResult = { url: pageUrl, options: [], variants: [], xmodelLinks: [], modelCandidates: [], sources: {}, warnings: [] };
@@ -487,7 +492,7 @@ export async function lookupUrl(raw: string, fetcher: Fetcher = safeFetch): Prom
   const shop = /^(\/(?:collections\/[^/]+\/)?products\/[^/?#]+)/.exec(url.pathname);
   if (shop) {
     try {
-      const res = await fetcher(`${url.origin}${shop[1].replace(/\/$/, '')}.json`, { accept: 'application/json', maxBytes: 2 * 1024 * 1024 });
+      const res = await fetcher(`${url.origin}${shop[1].replace(/\/$/, '')}.json`, { accept: 'application/json', maxBytes: 2 * 1024 * 1024, ...fresh });
       const data = JSON.parse(res.text()) as { product?: ShopifyProduct };
       if (data.product) {
         const s = extractFromShopify(data.product, pageUrl);
@@ -501,14 +506,17 @@ export async function lookupUrl(raw: string, fetcher: Fetcher = safeFetch): Prom
         r.options = s.options ?? [];
         r.variants = s.variants ?? [];
       }
-    } catch {
+    } catch (e) {
+      // A store that said "slow down" won't answer the HTML page either.
+      if ((e as FetchError).status === 429 || (e as FetchError).status === 503) throw e;
       /* not Shopify after all; fall through to the HTML page */
     }
   }
+  if (opts.priceOnly && r.price !== undefined) return r;
 
   let pageText = '';
   try {
-    const page = await fetcher(pageUrl);
+    const page = await fetcher(pageUrl, fresh);
     const html = page.text();
     const fromHtml = extractFromHtml(html, page.url);
     pageText = cheerio.load(html)('body').text().replace(/\s+/g, ' ');
@@ -533,6 +541,8 @@ export async function lookupUrl(raw: string, fetcher: Fetcher = safeFetch): Prom
     if (!r.name) throw e instanceof FetchError ? e : new FetchError((e as Error).message);
     r.warnings.push(`Could not read the full page: ${(e as Error).message}`);
   }
+
+  if (opts.priceOnly) return r;
 
   if (!r.vendor) {
     r.vendor = hostVendor(pageUrl);
@@ -564,7 +574,7 @@ export async function lookupUrl(raw: string, fetcher: Fetcher = safeFetch): Prom
   if (!r.model && !r.modelCandidates.length && pages.size) {
     for (const page of [...pages].slice(0, 2)) {
       try {
-        const res = await fetcher(page, { maxBytes: 6 * 1024 * 1024 });
+        const res = await fetcher(page, { maxBytes: 6 * 1024 * 1024, cacheMs: LONG_CACHE_MS });
         r.modelCandidates.push(...candidatesFromPage(res.text(), res.url));
         r.modelPage = page;
         if (r.modelCandidates.length) break;
