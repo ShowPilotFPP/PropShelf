@@ -51,6 +51,8 @@ props.example.com {
 
 If the proxy runs on another machine, set `TRUST_PROXY` to its address so PropShelf sees real visitor addresses (used for sign-in lockouts) and knows the request was HTTPS.
 
+If signing up or saving says **Cross-site request blocked**, your proxy is changing the address PropShelf sees. Set `PUBLIC_URL` to the address you open PropShelf at (for example `PUBLIC_URL=https://props.example.com`) and restart. The error message shows both addresses, and the server log has the same line.
+
 What's in place:
 
 - Passwords are hashed with scrypt. Sessions are random tokens, stored hashed, in `HttpOnly`, `SameSite=Lax` cookies that last 30 days.

@@ -116,19 +116,29 @@ export function createAuth(db: Db) {
   /**
    * Block cross-site writes: browsers always send Origin on POST/PUT/DELETE from pages,
    * so a mismatch means another site is trying to use the session cookie.
+   * The page's host may reach us as Host or X-Forwarded-Host (proxies differ), may carry
+   * a default port, and PUBLIC_URL / ALLOWED_ORIGINS can name extra addresses it's served at.
    */
   function sameOrigin(req: Request, res: Response, next: NextFunction) {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
     const origin = req.get('origin');
-    if (origin) {
-      const host = req.get('x-forwarded-host') ?? req.get('host');
-      try {
-        if (new URL(origin).host !== host) return res.status(403).json({ error: 'Cross-site request blocked.' });
-      } catch {
-        return res.status(403).json({ error: 'Cross-site request blocked.' });
-      }
-    }
-    next();
+    if (!origin) return next();
+    let originHost = '';
+    try {
+      const u = new URL(origin);
+      originHost = normalizeHost(u.host, u.protocol);
+    } catch { /* "null" or junk: blocked below */ }
+    const seen = [req.get('x-forwarded-host'), req.get('host')]
+      .flatMap((h) => (h ?? '').split(','))
+      .map((h) => normalizeHost(h))
+      .filter(Boolean);
+    if (originHost && (seen.includes(originHost) || allowedOrigins().includes(originHost))) return next();
+    console.warn(`Blocked a write from origin "${origin}"; this server was reached as "${seen.join(', ') || 'unknown'}". `
+      + 'If that origin is really where you open PropShelf, add it to PUBLIC_URL.');
+    return res.status(403).json({
+      error: `Cross-site request blocked: the page is at ${origin} but the server was reached as ${seen[0] ?? 'an unknown address'}. `
+        + 'If you open PropShelf at that address, set PUBLIC_URL to it (see the README).',
+    });
   }
 
   const requireUser = (req: Request, res: Response, next: NextFunction) =>
@@ -292,4 +302,24 @@ export function createAuth(db: Db) {
   });
 
   return { router, load, sameOrigin, requireUser, requireAdmin, users };
+}
+
+/** Lower-case host with the default port for its scheme removed, e.g. "Example.com:443" -> "example.com". */
+export function normalizeHost(host: string, protocol?: string): string {
+  let h = host.trim().toLowerCase();
+  if (!h) return '';
+  if (h.endsWith(':80') && protocol !== 'https:') h = h.slice(0, -3);
+  else if (h.endsWith(':443') && protocol !== 'http:') h = h.slice(0, -4);
+  return h;
+}
+
+/** Hosts from PUBLIC_URL and ALLOWED_ORIGINS (comma-separated URLs) that may send writes. */
+export function allowedOrigins(): string[] {
+  return [process.env.PUBLIC_URL, process.env.ALLOWED_ORIGINS]
+    .flatMap((v) => (v ?? '').split(','))
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .flatMap((v) => {
+      try { const u = new URL(v.includes('://') ? v : `http://${v}`); return [normalizeHost(u.host, u.protocol)]; } catch { return []; }
+    });
 }
