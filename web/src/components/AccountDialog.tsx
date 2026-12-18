@@ -151,7 +151,7 @@ function Updates() {
             <p className="text-xs text-[#C9D0DD] mt-2">Running in Docker. Update with <code className="lsl-mono">docker compose pull && docker compose up -d</code>, or turn on the Watchtower service in docker-compose.yml for automatic updates.</p>
           )}
           {s.updateAvailable && s.mode === 'manual' && (
-            <p className="text-xs text-[#C9D0DD] mt-2">This copy wasn’t installed with the installer, so it can’t update itself. Pull the new version with git and rebuild, or reinstall with the install script (see README).</p>
+            <p className="text-xs text-[#C9D0DD] mt-2">This copy wasn’t installed with the Linux installer, so it can’t update itself. Stop PropShelf, then in its folder run git pull, npm install and npm run build, and start it again. The Updating section of the README has the details.</p>
           )}
           {msg && <p role="status" className="text-xs text-[#C9D0DD] mt-2">{msg}</p>}
         </>

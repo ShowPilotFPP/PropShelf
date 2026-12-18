@@ -53,6 +53,23 @@ Open **http://localhost:3000** and create your admin account. PropShelf runs whi
 
 Use `npm start`, not `npm run dev`: dev mode (port 5173) is for working on PropShelf's code.
 
+#### Run it as a Windows service with NSSM (optional)
+
+To have PropShelf start with Windows and keep running without a PowerShell window, use [NSSM](https://nssm.cc/download). Download it, or install it with `choco install nssm`, and put `nssm.exe` on your PATH. Then, after the steps above (stop any copy running with `npm start` first), open **PowerShell as administrator** in the `PropShelf` folder:
+
+```powershell
+New-Item -ItemType Directory -Force data | Out-Null
+nssm install PropShelf (Get-Command node).Source "$PWD\dist\server\index.cjs"
+nssm set PropShelf AppDirectory "$PWD"
+nssm set PropShelf AppStdout "$PWD\data\propshelf.log"
+nssm set PropShelf AppStderr "$PWD\data\propshelf.log"
+nssm start PropShelf
+```
+
+PropShelf now runs in the background at **http://localhost:3000** and starts with Windows. To change a setting from [.env.example](.env.example), use `nssm set PropShelf AppEnvironmentExtra PORT=8080 PRICE_CHECK_HOURS=12` (list every setting you want in one command), then `nssm restart PropShelf`. To remove the service: `nssm stop PropShelf` and `nssm remove PropShelf confirm`.
+
+Running as a service doesn't make the in-app updater work: on Windows you still update by hand, as described under [Updating](#updating).
+
 ## Putting it on the internet
 
 PropShelf has its own sign-in, but always serve it over **HTTPS** through a reverse proxy, such as Caddy, Nginx Proxy Manager, Traefik or a Cloudflare Tunnel. Sign-in cookies are marked secure when the request arrives over HTTPS.
@@ -108,6 +125,8 @@ Any OpenID Connect provider works: Authentik, Authelia, Keycloak, Zitadel, Googl
   3. Refresh **http://localhost:3000**.
 
   Your props, accounts and settings live in the `data` folder, which updates never touch; any database changes a new version needs happen by themselves on start. For a backup, copy the `data` folder before updating.
+
+  **Running as an NSSM service?** Use an administrator PowerShell, run `nssm stop PropShelf` instead of Ctrl+C in step 1, and `nssm start PropShelf` instead of `npm start` in step 2. Stop the service before building, or Windows may refuse to replace files that are in use.
 
   To go back to an earlier version, stop PropShelf and run `git checkout v0.1.2` (the version you want), then `npm install`, `npm run build` and `npm start`. To return to the latest, run `git checkout main` and update as above.
 
