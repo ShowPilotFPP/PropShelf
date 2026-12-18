@@ -84,8 +84,32 @@ Any OpenID Connect provider works: Authentik, Authelia, Keycloak, Zitadel, Googl
 ## Updating
 
 - **Standard install:** admins see a notice when a new release is out. Open **Account & settings → Updates → Update now**. PropShelf downloads the release, verifies its checksum, backs up the database to `data/backups`, switches over and restarts. If the new version exits within its first minute, it switches back to the previous one by itself. To roll back by hand: `sudo /opt/propshelf/current/bin/rollback.sh`.
-- **Docker:** `docker compose pull && docker compose up -d`, or turn on the optional Watchtower service in `docker-compose.yml`.
-- **Windows / macOS without Docker:** stop PropShelf with **Ctrl+C**, then in the `PropShelf` folder run `git pull`, `npm install`, `npm run build` and `npm start`. The in-app updater only works with the Linux install. Your `data` folder isn't touched by updates.
+- **Docker** (including Docker Desktop on Windows and macOS): in the folder with `docker-compose.yml`, run
+
+  ```sh
+  docker compose pull     # download the new version
+  docker compose up -d    # restart PropShelf on it
+  ```
+
+  Your data stays in `./data`. To update automatically, turn on the optional Watchtower service in `docker-compose.yml`.
+
+- **Windows / macOS without Docker:** the in-app updater only works with the Linux install, so update from the terminal (PowerShell on Windows):
+
+  1. Stop PropShelf with **Ctrl+C** in its window.
+  2. In the `PropShelf` folder run:
+
+     ```powershell
+     git pull          # download the newest code
+     npm install       # fetch any new or updated libraries
+     npm run build     # build the app
+     npm start         # run the new version
+     ```
+
+  3. Refresh **http://localhost:3000**.
+
+  Your props, accounts and settings live in the `data` folder, which updates never touch; any database changes a new version needs happen by themselves on start. For a backup, copy the `data` folder before updating.
+
+  To go back to an earlier version, stop PropShelf and run `git checkout v0.1.2` (the version you want), then `npm install`, `npm run build` and `npm start`. To return to the latest, run `git checkout main` and update as above.
 
 ## How "fill in from a link" works
 
