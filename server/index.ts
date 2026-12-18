@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { openDb } from './db.js';
 import { createApp } from './app.js';
 import { currentVersion, updateStatus } from './updater.js';
-import { lookupUrl } from './lookup.js';
+import { lookupUrl, variantForLabel } from './lookup.js';
 
 /** Mark the running release as good and delete old releases, keeping this one and the previous one. */
 async function confirmRelease(home: string) {
@@ -56,7 +56,9 @@ async function main() {
         if (Date.now() - last < hours * 3600_000 * 0.9) continue;
         try {
           const r = await lookupUrl(p.url);
-          db.recordPriceCheck(p.id, r.price ?? null, r.inStock ?? null);
+          const v = variantForLabel(r, p.optionLabel);
+          // With options, only trust the price of the option that was picked.
+          db.recordPriceCheck(p.id, v ? v.price : r.variants.length && p.optionLabel ? null : r.price ?? null, v?.inStock ?? r.inStock ?? null);
         } catch {
           db.recordPriceCheck(p.id, null, null);
         }

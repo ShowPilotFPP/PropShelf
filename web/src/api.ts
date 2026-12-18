@@ -59,6 +59,7 @@ export const api = {
   recheck: (id: string) => call<Prop>('POST', `/props/${encodeURIComponent(id)}/recheck`),
   saveStrands: (list: StrandOption[]) => call<StrandOption[]>('PUT', '/strands', list),
   lookup: (url: string) => call<LookupResult>('POST', '/lookup', { url }),
+  fetchModel: (url: string, name: string) => call<XModel[]>('POST', '/xmodel/fetch', { url, name }),
   parseXModel: async (file: File) => call<XModel[]>('POST', '/xmodel/parse', { fileName: file.name, data: await fileToBase64(file) }),
 
   updateStatus: () => call<UpdateStatus>('GET', '/update'),

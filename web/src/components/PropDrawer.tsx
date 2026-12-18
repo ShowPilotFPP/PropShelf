@@ -6,12 +6,13 @@ import { PixelPreview, nodeCount, subColor, type Focus } from '../preview';
 import { SHAPES, EFFECTS } from '../geometry';
 import { Icon, Field, inputCls, labelCls, money } from '../ui';
 import { strandSummary } from '../util';
+import { rankCandidates } from '../../../shared/match';
 
 export type PropDraft = PropInput & { id?: string; priceCheckedAt?: string | null };
 
 export const blankDraft = (holidayId: string): PropDraft => ({
   holidayId, name: '', vendor: '', url: '', pixels: 50, qty: 1, price: 0, shape: 'arch', effect: 'chase', color: '#5CFFB1',
-  bought: false, pixelsIncluded: false, notes: '', imageUrl: '', listedSize: '', xmodelName: '', model: null, inStock: null,
+  bought: false, pixelsIncluded: false, optionLabel: '', notes: '', imageUrl: '', listedSize: '', xmodelName: '', model: null, inStock: null,
 });
 
 export const toDraft = (p: Prop): PropDraft => {
@@ -71,6 +72,11 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
   const [lookupError, setLookupError] = useState('');
   const [sources, setSources] = useState<Partial<Record<Field, FieldSource>>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Store options (color, size…) chosen for this prop: option key -> value.
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  // Model file chosen from the store's models page (when the product page has none of its own).
+  const [modelUrl, setModelUrl] = useState('');
+  const [modelBusy, setModelBusy] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -85,15 +91,28 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
     if (k in sources) setSources((s) => ({ ...s, [k as Field]: undefined }));
   };
 
+  /** The variant matching every pick (an empty store value means "any"), once all options are picked. */
+  const matchVariant = (r: LookupResult, p: Record<string, string>): LookupVariant | undefined => {
+    if (r.options.some((o) => !p[o.key])) return undefined;
+    return r.variants.find((v) => r.options.every((o) => !v.choices?.[o.key] || v.choices[o.key] === p[o.key]));
+  };
+  const pricesDiffer = (r: LookupResult) => new Set(r.variants.map((v) => v.price).filter((p) => p !== null)).size > 1;
+
   const applyLookup = (r: LookupResult, variant?: LookupVariant) => {
     setD((x) => {
       const n = { ...x, url: r.url };
+      if (variant) {
+        n.optionLabel = variant.title;
+        if (variant.inStock !== undefined && variant.inStock !== null) n.inStock = variant.inStock;
+        if (variant.imageUrl) n.imageUrl = variant.imageUrl;
+      }
       if (r.name) n.name = r.name;
       if (r.vendor) n.vendor = r.vendor;
       if (r.imageUrl) n.imageUrl = r.imageUrl;
       if (r.listedSize) n.listedSize = r.listedSize;
-      if (r.inStock !== undefined) n.inStock = r.inStock;
-      const price = variant?.price ?? r.price;
+      if (r.inStock !== undefined && !variant) n.inStock = r.inStock;
+      // When the options change the price, wait for a pick instead of guessing the cheapest one.
+      const price = variant ? variant.price : pricesDiffer(r) ? null : r.price;
       const pixels = variant?.pixels ?? r.pixels;
       if (price !== undefined && price !== null) n.price = price;
       if (pixels !== undefined && pixels !== null) n.pixels = pixels;
@@ -120,7 +139,15 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
     try {
       const r = await api.lookup(url);
       setLookup(r);
-      applyLookup(r);
+      // Pre-pick options that have only one choice, and the saved choice when re-reading a known prop.
+      const saved = r.variants.find((v) => v.title.toLowerCase() === d.optionLabel.toLowerCase());
+      const start: Record<string, string> = {};
+      for (const o of r.options) start[o.key] = saved?.choices?.[o.key] || (o.values.length === 1 ? o.values[0].value : '');
+      setPicks(start);
+      setModelUrl('');
+      const first = saved ?? (r.options.length ? matchVariant(r, start) : undefined);
+      applyLookup(r, first);
+      if (first && !r.model) autoModel(r, r.name ?? d.name, first.title, first.pixels);
     } catch (e) {
       setLookupError((e as Error).message);
     } finally {
@@ -145,12 +172,54 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
     }
   };
 
+  const loadCandidate = async (url: string, name: string) => {
+    if (!url) return;
+    setModelUrl(url);
+    setModelBusy(true);
+    setImportError('');
+    try {
+      const [m] = await api.fetchModel(url, name);
+      setD((x) => ({ ...x, model: m, xmodelName: m.file }));
+      setSources((s) => ({ ...s, model: 'xmodel' }));
+      setFocus('cycle');
+    } catch (e) {
+      setImportError(`Couldn't load that file: ${(e as Error).message}`);
+    } finally {
+      setModelBusy(false);
+    }
+  };
+
+  /** After options are picked, load the models-page file that best fits the name, size and node count. */
+  const autoModel = (r: LookupResult, name: string, optionLabel: string, pixels: number | null) => {
+    if (!r.modelCandidates.length) return;
+    const ranked = rankCandidates(r.modelCandidates, name, optionLabel, pixels ?? undefined);
+    const best = ranked[0];
+    if (best && (ranked.length === 1 || best.score > ranked[1].score) && best.url !== modelUrl) loadCandidate(best.url, name);
+  };
+
+  const pick = (r: LookupResult, key: string, value: string) => {
+    const next = { ...picks, [key]: value };
+    setPicks(next);
+    const v = matchVariant(r, next);
+    if (v) {
+      applyLookup(r, v);
+      autoModel(r, d.name || r.name || '', v.title, v.pixels);
+    }
+    else if (!r.variants.length && r.options.every((o) => next[o.key])) {
+      // The store lists options but not their prices; still remember what was picked.
+      set('optionLabel', r.options.map((o) => o.values.find((x) => x.value === next[o.key])?.label ?? next[o.key]).join(' · '));
+    }
+  };
+  const unpicked = lookup ? lookup.options.filter((o) => !picks[o.key]) : [];
+  const picked = lookup && lookup.options.length ? matchVariant(lookup, picks) : undefined;
+
   const save = async () => {
     const e: Record<string, string> = {};
     if (!d.name.trim()) e.name = 'Give the prop a name.';
     if (!(d.pixels >= 0)) e.pixels = 'Pixel count can’t be negative.';
     if (!(d.qty >= 1)) e.qty = 'Quantity must be at least 1.';
     if (d.url && !/^https?:\/\//i.test(d.url)) e.url = 'Link should start with http:// or https://';
+    if (unpicked.length) e.options = `Pick which ${unpicked.map((o) => o.name.toLowerCase()).join(' and ')} you're buying.`;
     setErrors(e);
     if (Object.keys(e).length) return;
     setBusy('save');
@@ -215,21 +284,50 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
             <div className="mt-2.5 text-xs text-[#C9D0DD] space-y-1.5" role="status">
               <p>
                 Filled {Object.keys(lookup.sources).length} field{Object.keys(lookup.sources).length === 1 ? '' : 's'}.
-                {lookup.model ? ' Loaded the xmodel from the page.' : lookup.xmodelLinks.length ? ` Found a model link but couldn't load it${lookup.modelError ? ` (${lookup.modelError})` : ''}.` : ' No xmodel listed on the page.'}
+                {lookup.model
+                  ? ' Loaded the xmodel.'
+                  : lookup.modelCandidates.length
+                    ? lookup.options.length
+                      ? ` Found ${lookup.modelCandidates.length} possible file${lookup.modelCandidates.length === 1 ? '' : 's'} on the store's models page; the match loads when you pick options.`
+                      : ` Found possible files on the store's models page; pick the right one below.`
+                    : lookup.xmodelLinks.length
+                      ? ` Found a model link but couldn't load it${lookup.modelError ? ` (${lookup.modelError})` : ''}.`
+                      : ' No xmodel found for it.'}
                 {' '}Check anything marked in yellow.
               </p>
-              {lookup.variants.length > 1 && (
-                <label className="block">
-                  <span className="text-[#8A93A6]">Which option are you buying?</span>
-                  <select className={`${inputCls} mt-1 py-1.5`} defaultValue="0" onChange={(e) => applyLookup(lookup, lookup.variants[Number(e.target.value)])}>
-                    {lookup.variants.map((v, i) => <option key={i} value={i}>{v.title}{v.price !== null ? ` — ${money(v.price)}` : ''}{v.pixels ? ` · ${v.pixels} px` : ''}</option>)}
-                  </select>
-                </label>
-              )}
               {lookup.warnings.map((w) => <p key={w} className="text-[#FFE08F]">{w}</p>)}
             </div>
           )}
         </form>
+
+        {lookup && lookup.options.length > 0 && (
+          <fieldset className={`shrink-0 rounded-xl border p-3 ${unpicked.length ? 'border-[var(--accent)]' : 'border-[var(--border)]'} bg-[var(--inset)]`}>
+            <legend className="px-1 text-xs font-semibold" style={{ color: unpicked.length ? 'var(--accent)' : '#8A93A6' }}>
+              {unpicked.length ? 'This prop comes in options. Which one are you buying?' : 'Your options'}
+            </legend>
+            <div className="grid gap-3 grid-cols-2">
+              {lookup.options.map((o) => (
+                <label key={o.key} className="block">
+                  <span className={labelCls}>{o.name}</span>
+                  <select className={inputCls} value={picks[o.key] ?? ''} onChange={(e) => pick(lookup, o.key, e.target.value)}>
+                    <option value="">Choose…</option>
+                    {o.values.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <p className="lsl-mono text-[11px] mt-2.5 text-[#8A93A6]" role="status">
+              {unpicked.length
+                ? lookup.variants.length
+                  ? `Prices: ${[...new Set(lookup.variants.map((v) => v.price).filter((p): p is number => p !== null))].sort((a, b) => a - b).map((p) => money(p)).join(', ')}`
+                  : 'Pick each option to save which one you want.'
+                : picked
+                  ? `${picked.title}${picked.price !== null ? ` · ${money(picked.price)}` : ''}${picked.inStock === false ? ' · out of stock' : ''}${picked.pixels ? ` · ${picked.pixels} px` : ''}`
+                  : lookup.variants.length ? 'The store doesn’t sell that combination.' : d.optionLabel}
+            </p>
+            {errors.options && <p role="alert" className="text-xs text-[#FF6B7A] mt-1.5">{errors.options}</p>}
+          </fieldset>
+        )}
 
         <div className={`relative shrink-0 ${d.model ? 'aspect-[4/3]' : 'aspect-[16/9]'} rounded-xl border border-[var(--border)] bg-[radial-gradient(ellipse_at_center,var(--stage-center)_0%,var(--stage-edge)_75%)] overflow-hidden`}>
           <PixelPreview shape={d.shape} effect={d.effect} color={d.color} pixels={d.pixels} model={d.model} focus={focus} />
@@ -261,6 +359,12 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
         <Labeled label="Name" src={sources.name} error={errors.name}>
           <input className={inputCls} value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="e.g. Pixel Spider" />
         </Labeled>
+        {(d.optionLabel || (lookup && lookup.options.length > 0)) && (
+          <label className="block -mt-2">
+            <span className={labelCls}>Option</span>
+            <input className={inputCls} value={d.optionLabel} onChange={(e) => set('optionLabel', e.target.value)} placeholder="e.g. Black · 36 inch" />
+          </label>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Labeled label="Vendor" src={sources.vendor}>
             <input className={inputCls} value={d.vendor} onChange={(e) => set('vendor', e.target.value)} placeholder="Store name" />
@@ -337,6 +441,20 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
             </label>
           )}
           <SourceTag src={sources.model} />
+          {lookup && lookup.modelCandidates.length > 0 && (
+            <label className="block mt-2">
+              <span className="block text-xs text-[#8A93A6] mb-1">
+                From the store’s models page{modelBusy ? ' — loading…' : ''}
+                {lookup.modelPage && <> (<a href={lookup.modelPage} target="_blank" rel="noopener noreferrer" className="underline">open it</a>)</>}
+              </span>
+              <select className={inputCls} value={modelUrl} disabled={modelBusy} onChange={(e) => loadCandidate(e.target.value, d.name)}>
+                <option value="">{d.model ? 'Pick a different file…' : 'Pick the file for this prop…'}</option>
+                {rankCandidates(lookup.modelCandidates, d.name, d.optionLabel, d.pixels).concat(
+                  lookup.modelCandidates.filter((c) => !rankCandidates([c], d.name, d.optionLabel, d.pixels).length).map((c) => ({ ...c, score: 0 })),
+                ).map((c) => <option key={c.url} value={c.url}>{c.label.slice(0, 90)}</option>)}
+              </select>
+            </label>
+          )}
           {importError && <span className="block text-xs text-[#FFE08F] mt-1">{importError}</span>}
         </div>
 

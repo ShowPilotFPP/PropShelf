@@ -52,6 +52,8 @@ export interface Prop {
   bought: boolean;
   /** The prop ships with its pixels, so no strands need to be bought for it. */
   pixelsIncluded: boolean;
+  /** The store options picked for this prop, e.g. "Black · 36 inch". */
+  optionLabel: string;
   notes: string;
   imageUrl: string;
   listedSize: string;
@@ -70,10 +72,23 @@ export type PropInput = Omit<Prop, 'id' | 'createdAt' | 'updatedAt' | 'priceChec
 /** Where a looked-up field came from, shown in the UI so the user knows what to double-check. */
 export type FieldSource = 'shopify' | 'jsonld' | 'meta' | 'text' | 'xmodel' | 'ai';
 
+/** One choice the store asks for, like "Size" with 36 inch / 46 inch. */
+export interface LookupOption {
+  /** Key used in LookupVariant.choices (the store's own field name). */
+  key: string;
+  name: string;
+  values: Array<{ value: string; label: string }>;
+}
+
 export interface LookupVariant {
+  /** Choice labels joined with " · ", in option order, e.g. "Black · 36 inch". */
   title: string;
   price: number | null;
   pixels: number | null;
+  /** option key -> chosen value. An empty string means the store accepts any value for that option. */
+  choices?: Record<string, string>;
+  inStock?: boolean | null;
+  imageUrl?: string;
 }
 
 export interface LookupResult {
@@ -87,9 +102,15 @@ export interface LookupResult {
   listedSize?: string;
   inStock?: boolean;
   description?: string;
+  /** Choices the buyer has to make on the store page, if any. */
+  options: LookupOption[];
   variants: LookupVariant[];
   /** Download links on the page that look like xLights models. */
   xmodelLinks: string[];
+  /** Downloads found on the store's separate "xLights models" page, best guesses first. */
+  modelCandidates: Array<{ url: string; label: string }>;
+  /** The store's models page, when one was followed. */
+  modelPage?: string;
   /** The model loaded from the first xmodel link that parsed, if any. */
   model?: XModel;
   modelError?: string;

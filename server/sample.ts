@@ -62,7 +62,7 @@ export function sampleStarModel(): XModel {
 }
 
 const base = {
-  vendor: '', url: '', price: 0, bought: false, pixelsIncluded: false, notes: '', imageUrl: '', listedSize: '',
+  vendor: '', url: '', price: 0, bought: false, pixelsIncluded: false, optionLabel: '', notes: '', imageUrl: '', listedSize: '',
   xmodelName: '', model: null, inStock: null,
 } satisfies Partial<PropInput>;
 

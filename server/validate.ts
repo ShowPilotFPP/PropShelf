@@ -91,6 +91,7 @@ export function validateProp(b: Record<string, unknown>, holidayIds: Set<string>
     color: color(b.color ?? '#5CFFB1'),
     bought: Boolean(b.bought),
     pixelsIncluded: Boolean(b.pixelsIncluded),
+    optionLabel: str(b.optionLabel, 300, 'Option'),
     notes: str(b.notes, 4000, 'Notes'),
     imageUrl: httpUrl(b.imageUrl, 'Image link'),
     listedSize: str(b.listedSize, 200, 'Listed size'),

@@ -209,6 +209,7 @@ export function Shelf({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
                   <div className="flex items-start justify-between gap-2 min-w-0">
                     <div className="min-w-0">
                       <h3 className="lsl-display font-semibold text-lg leading-tight truncate">{p.name}</h3>
+                      {p.optionLabel && <p className="text-xs text-[#C9D0DD] truncate mt-0.5">{p.optionLabel}</p>}
                       {p.url ? (
                         <a href={p.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-sm text-[#8A93A6] hover:text-[var(--accent)] focus:outline-none focus-visible:underline">
                           {p.vendor || 'Buy link'} {Icon.ext}
