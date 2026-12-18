@@ -99,10 +99,10 @@ The server is Express with Node's built-in SQLite, and the web app is React + Vi
 
 ### Releasing
 
-```sh
-npm version patch        # or minor / major
-git push --follow-tags
-```
+Bump `version` in `package.json` (for example with `npm version patch --no-git-tag-version`) and merge it. Then either:
+
+- on GitHub: **Releases → Draft a new release**, type the new tag (`v` + the version, e.g. `v0.1.1`), choose **Create new tag on publish**, and publish; or
+- from a clone: `git tag v0.1.1 && git push origin v0.1.1`.
 
 The Release workflow runs the tests, attaches `propshelf-<version>.tar.gz` and its `.sha256` to a GitHub release (which the in-app updater installs), and publishes the Docker image to `ghcr.io/showpilotfpp/propshelf`.
 

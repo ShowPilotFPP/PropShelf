@@ -1,6 +1,7 @@
-# Publishes a release when a version tag is pushed:
-#   npm version patch   (or minor / major) — bumps package.json and creates the tag
-#   git push --follow-tags
+# Publishes a release when a version tag appears, either way:
+#   - on github.com: Releases → Draft a new release → new tag like v0.1.0 → Publish
+#   - or locally: npm version patch (or minor / major), then git push --follow-tags
+# The tag must match the version in package.json.
 # The app's updater looks for the propshelf-<version>.tar.gz asset this attaches.
 name: Release
 on:
@@ -26,10 +27,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run package
-      - name: Create the GitHub release
+      - name: Attach the update package to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/release/* --title "PropShelf ${GITHUB_REF_NAME#v}" --generate-notes
+        # Works both ways: a release drafted on github.com (its tag starts this run) or a pushed tag.
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/release/* --title "PropShelf ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
 
   docker:
     runs-on: ubuntu-latest
