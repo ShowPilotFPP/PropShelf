@@ -108,7 +108,7 @@ export interface LookupResult {
   /** Download links on the page that look like xLights models. */
   xmodelLinks: string[];
   /** Downloads found on the store's separate "xLights models" page, best guesses first. */
-  modelCandidates: Array<{ url: string; label: string }>;
+  modelCandidates: Array<{ url: string; label: string; product?: string }>;
   /** The store's models page, when one was followed. */
   modelPage?: string;
   /** The model loaded from the first xmodel link that parsed, if any. */

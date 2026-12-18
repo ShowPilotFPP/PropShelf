@@ -32,6 +32,19 @@ const kind = (spec: string) => (spec.endsWith('in') ? 'size' : 'nodes');
 export interface ModelCandidate {
   url: string;
   label: string;
+  /** Path of a product page linked next to the download (e.g. "Shop this prop"), if any. */
+  product?: string;
+}
+
+/** "/products/stardust-1500/" from any product URL on the store, for comparing links. */
+export function productPath(href: string, base?: string): string | undefined {
+  try {
+    const path = new URL(href, base).pathname.toLowerCase().replace(/\/+$/, '');
+    const m = /\/products\/[^/]+$/.exec(path);
+    return m ? m[0] : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

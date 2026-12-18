@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import type { FieldSource, LookupOption, LookupResult, LookupVariant } from '../shared/types.js';
 import { safeFetch, FetchError, assertPublicUrl } from './net.js';
 import { parseXModelBytes } from './xmodel.js';
-import { directDownloadUrl, rankCandidates, type ModelCandidate } from '../shared/match.js';
+import { directDownloadUrl, productPath, rankCandidates, specTokens, type ModelCandidate } from '../shared/match.js';
 
 type Fetcher = typeof safeFetch;
 
@@ -197,18 +197,35 @@ export function candidatesFromPage(html: string, pageUrl: string): ModelCandidat
     if (seen.has(url) || url.split('#')[0] === pageUrl.split('#')[0]) return;
     seen.add(url);
     let context = own;
-    for (const sel of ['li', 'tr', 'p', 'figure', '.grid__item', '.product-card', 'div']) {
-      const t = $(a).closest(sel).text().replace(/\s+/g, ' ').trim();
+    let card: ReturnType<typeof $> | undefined;
+    for (const sel of ['li', 'tr', 'p', 'figure', 'article', '.grid__item', '.product-card', 'div']) {
+      const el = $(a).closest(sel);
+      const t = el.text().replace(/\s+/g, ' ').trim();
       if (t && t.length <= 220 && t.length > context.length) {
+        // A box holding only this row's buttons ("Download Shop this prop") isn't the entry: keep climbing.
+        const linkText = el.find('a').map((_, x) => $(x).text()).get().join(' ').replace(/\s+/g, ' ').trim();
+        if (t === linkText && sel === 'div') {
+          const up = el.parent().closest('article, li, div');
+          const ut = up.text().replace(/\s+/g, ' ').trim();
+          if (ut && ut.length <= 220 && up.find('a[href]').length <= 4) { context = ut; card = up; break; }
+        }
         context = t;
+        card = el;
         break;
       }
     }
+    // Re-read the entry with a space between tags, so "<h3>StarDust 1500</h3><p>1500 pixels" doesn't run together.
+    if (card) context = cheerio.load(`<body>${($.html(card) ?? '').replace(/></g, '> <')}</body>`)('body').text().replace(/\s+/g, ' ').trim() || context;
     if (context.length <= own.length) {
       const heading = $(a).prevAll('h1,h2,h3,h4,h5,strong,b').first().text().trim();
       if (heading) context = `${heading} — ${own}`;
     }
-    out.push({ url, label: context.slice(0, 220) });
+    // A product link in the same entry ("Shop this prop") says exactly which prop the file is for.
+    let product: string | undefined;
+    card?.find('a[href]').each((_, x) => {
+      product ??= productPath($(x).attr('href') ?? '', pageUrl);
+    });
+    out.push({ url, label: context.slice(0, 220), ...(product ? { product } : {}) });
   });
   return out;
 }
@@ -557,12 +574,20 @@ export async function lookupUrl(raw: string, fetcher: Fetcher = safeFetch): Prom
     }
   }
   if (r.modelCandidates.length) {
-    const ranked = rankCandidates(r.modelCandidates, r.name ?? '', '', r.variants.length ? undefined : r.pixels);
+    // Entries that link straight to this product are the answer; the rest only if there are none.
+    const here = productPath(r.url);
+    const exact = here ? r.modelCandidates.filter((c) => c.product === here) : [];
+    const pool = exact.length ? exact : r.modelCandidates;
+    let ranked = rankCandidates(pool, r.name ?? '', '', r.variants.length ? undefined : r.pixels);
+    if (exact.length) ranked = [...ranked, ...exact.filter((c) => !ranked.some((x) => x.url === c.url)).map((c) => ({ ...c, score: 0 }))];
     r.modelCandidates = ranked.slice(0, 15).map(({ url, label }) => ({ url, label }));
     // Load the best match now unless the options decide which file is right (the editor does that after the pick).
-    const optionsMatter = new Set(r.variants.map((v) => v.pixels ?? v.title)).size > 1 && r.options.length > 0;
+    // Options like color don't; sizes and node counts (or variants with different pixel counts) do.
+    const pixelCounts = new Set(r.variants.map((v) => v.pixels).filter((n) => n !== null));
+    const optionsMatter = r.options.length > 0
+      && (pixelCounts.size > 1 || r.options.some((o) => o.values.some((v) => specTokens(`${v.label} ${v.value}`).length > 0)));
     const best = ranked[0];
-    if (best && !optionsMatter && (ranked.length === 1 || best.score > ranked[1].score)) {
+    if (best && (exact.length === 1 || (!optionsMatter && (ranked.length === 1 || best.score > ranked[1].score)))) {
       try {
         const models = await fetchModel(best.url, r.name ?? 'model', fetcher);
         r.model = models[0];
