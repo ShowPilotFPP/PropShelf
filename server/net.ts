@@ -59,7 +59,7 @@ export interface FetchedBody {
 /** Fetch a public URL with a timeout, a size cap, and the private-address check on every redirect. */
 export async function safeFetch(
   raw: string,
-  opts: { maxBytes?: number; timeoutMs?: number; accept?: string } = {},
+  opts: { maxBytes?: number; timeoutMs?: number; accept?: string; method?: 'GET' | 'POST'; form?: Record<string, string> } = {},
 ): Promise<FetchedBody> {
   const maxBytes = opts.maxBytes ?? 4 * 1024 * 1024;
   const timeoutMs = opts.timeoutMs ?? 12_000;
@@ -70,10 +70,17 @@ export async function safeFetch(
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     let res: Response;
     try {
+      const post = opts.method === 'POST' && hop === 0;
       res = await fetch(url, {
         redirect: 'manual',
         signal: ctrl.signal,
-        headers: { 'user-agent': USER_AGENT, accept: opts.accept ?? 'text/html,application/json;q=0.9,*/*;q=0.8' },
+        method: post ? 'POST' : 'GET',
+        body: post && opts.form ? new URLSearchParams(opts.form) : undefined,
+        headers: {
+          'user-agent': USER_AGENT,
+          accept: opts.accept ?? 'text/html,application/json;q=0.9,*/*;q=0.8',
+          ...(post ? { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8' } : {}),
+        },
       });
     } catch (e) {
       clearTimeout(timer);

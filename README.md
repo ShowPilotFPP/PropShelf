@@ -75,8 +75,9 @@ In order:
 1. **Shopify stores:** the product's public `.json` gives the name, vendor, options and prices. If options have their own pixel counts ("50 pixels" / "100 pixels"), you pick which one you're buying.
 2. **Structured data** that stores publish for search engines (JSON-LD), then page tags (Open Graph, `product:price`), then common store markup.
 3. **Page text:** pixel and node counts ("450 nodes", "Pixel count: 100"), sizes and spec tables.
-4. **Model links:** links to `.xmodel` files, zips that mention models, or "Download xModel" buttons. The first one that loads becomes the preview.
-5. **Optional AI fallback:** if you set `ANTHROPIC_API_KEY`, pages that still miss the name, price or pixel count are sent to Claude to fill the gaps. Those fields are marked "AI guess".
+4. **Options:** when a product comes in options (color, size, material…), the editor asks which one you're buying and fills in that option's price, stock and photo. If the description lists node counts per size ("24": 50 nodes, 36": 75 nodes"), the pixel count follows your pick too. Works with WooCommerce and Shopify stores.
+5. **Model links:** links to `.xmodel` files, zips that mention models, or "Download xModel" buttons. If the product page has none but the store has an "xLights Models" page, PropShelf searches that page for files matching the prop's name, size and node count, and loads the best match after you pick your options. You can always choose a different file from the list.
+6. **Optional AI fallback:** if you set `ANTHROPIC_API_KEY`, pages that still miss the name, price or pixel count are sent to Claude to fill the gaps. Those fields are marked "AI guess".
 
 Some stores block automated requests. Those links fill in what they can and you finish the rest by hand. Product pages sometimes list a size that leaves out toppers or add-ons; when an xmodel is loaded, its own dimensions are shown with the model.
 

@@ -56,7 +56,7 @@ describe('extractFromShopify', () => {
     expect(r.price).toBe(25);
     expect(r.pixels).toBe(50);
     expect(r.variants).toHaveLength(2);
-    expect(r.variants?.[1]).toEqual({ title: '100 Pixels', price: 39, pixels: 100 });
+    expect(r.variants?.[1]).toMatchObject({ title: '100 Pixels', price: 39, pixels: 100, inStock: false });
   });
 });
 

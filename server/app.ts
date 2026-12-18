@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Db } from './db.js';
 import { createAuth } from './auth.js';
-import { lookupUrl } from './lookup.js';
+import { lookupUrl, variantForLabel, fetchModel } from './lookup.js';
 import { FetchError } from './net.js';
 import { parseXModelBytes } from './xmodel.js';
 import { BadRequest, validateHolidays, validateProp, validateStrands } from './validate.js';
@@ -104,6 +104,17 @@ export function createApp(db: Db, opts: { webDir?: string; onUpdateApplied?: () 
     }
   });
 
+  /** Load a model from one of the links a lookup found (e.g. on the store's models page). */
+  api.post('/xmodel/fetch', rateLimit(20), async (req, res) => {
+    const { url, name } = req.body ?? {};
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) throw new BadRequest('That is not a valid link.');
+    try {
+      res.json(await fetchModel(url, typeof name === 'string' ? name.slice(0, 100) : 'model'));
+    } catch (e) {
+      throw e instanceof FetchError ? e : new BadRequest((e as Error).message);
+    }
+  });
+
   api.post('/lookup', rateLimit(15), async (req, res) => {
     const url = req.body?.url;
     if (typeof url !== 'string' || !url.trim()) throw new BadRequest('Paste a product link.');
@@ -116,7 +127,8 @@ export function createApp(db: Db, opts: { webDir?: string; onUpdateApplied?: () 
     if (!p) return res.status(404).json({ error: 'That prop no longer exists.' });
     if (!p.url) throw new BadRequest('This prop has no buy link.');
     const r = await lookupUrl(p.url);
-    db.recordPriceCheck(p.id, r.price ?? null, r.inStock ?? null);
+    const v = variantForLabel(r, p.optionLabel);
+    db.recordPriceCheck(p.id, v ? v.price : r.variants.length && p.optionLabel ? null : r.price ?? null, v?.inStock ?? r.inStock ?? null);
     res.json(db.getProp(p.id));
   });
 

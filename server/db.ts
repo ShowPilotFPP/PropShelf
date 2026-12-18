@@ -9,7 +9,7 @@ import { DEFAULT_STRANDS, type StrandOption } from '../shared/pixels.js';
 export type Db = ReturnType<typeof openDb>;
 
 /** Schema changes, applied in order. Never edit a shipped step; add a new one. */
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `CREATE TABLE holidays (
      id TEXT PRIMARY KEY,
      name TEXT NOT NULL,
@@ -64,6 +64,8 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL,
      expires_at TEXT NOT NULL
    );`,
+  // 0.1.2: remember which store options (color, size…) were picked for a prop.
+  `ALTER TABLE props ADD COLUMN option_label TEXT NOT NULL DEFAULT '';`,
 ];
 
 export function dataDir(): string {
@@ -103,6 +105,7 @@ function toProp(r: Row): Prop {
     color: String(r.color),
     bought: Boolean(r.bought),
     pixelsIncluded: Boolean(r.pixels_included),
+    optionLabel: String(r.option_label ?? ''),
     notes: String(r.notes),
     imageUrl: String(r.image_url),
     listedSize: String(r.listed_size),
@@ -176,16 +179,16 @@ export function openDb(file = join(dataDir(), 'propshelf.db'), { seed = true } =
       const existing = p.id ? api.getProp(p.id) : null;
       const values = [
         p.holidayId, p.name, p.vendor, p.url, Math.round(p.pixels), Math.round(p.qty), p.price, p.shape, p.effect, p.color,
-        p.bought ? 1 : 0, p.pixelsIncluded ? 1 : 0, p.notes, p.imageUrl, p.listedSize, p.xmodelName, p.model ? JSON.stringify(p.model) : null,
+        p.bought ? 1 : 0, p.pixelsIncluded ? 1 : 0, p.optionLabel ?? '', p.notes, p.imageUrl, p.listedSize, p.xmodelName, p.model ? JSON.stringify(p.model) : null,
         p.inStock === null || p.inStock === undefined ? null : p.inStock ? 1 : 0,
       ] as const;
       if (existing) {
         db.prepare(`UPDATE props SET holiday_id=?, name=?, vendor=?, url=?, pixels=?, qty=?, price=?, shape=?, effect=?, color=?,
-          bought=?, pixels_included=?, notes=?, image_url=?, listed_size=?, xmodel_name=?, model_json=?, in_stock=?, updated_at=? WHERE id=?`).run(...values, now, id);
+          bought=?, pixels_included=?, option_label=?, notes=?, image_url=?, listed_size=?, xmodel_name=?, model_json=?, in_stock=?, updated_at=? WHERE id=?`).run(...values, now, id);
       } else {
-        db.prepare(`INSERT INTO props (holiday_id, name, vendor, url, pixels, qty, price, shape, effect, color, bought, pixels_included, notes,
+        db.prepare(`INSERT INTO props (holiday_id, name, vendor, url, pixels, qty, price, shape, effect, color, bought, pixels_included, option_label, notes,
           image_url, listed_size, xmodel_name, model_json, in_stock, created_at, updated_at, id)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(...values, now, now, id);
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(...values, now, now, id);
       }
       return api.getProp(id)!;
     },
