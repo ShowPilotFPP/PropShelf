@@ -38,6 +38,27 @@ describe('auth', () => {
     expect(r.status).toBe(403);
   });
 
+  it('allows same-site writes however the proxy reports the host', async () => {
+    const setup = (h: Record<string, string>) => {
+      let r = request(app).post('/api/auth/setup');
+      for (const [k, v] of Object.entries(h)) r = r.set(k, v);
+      return r.send({ username: 'admin', password: 'correct horse battery' });
+    };
+    // Default port in Host, upper case, and a list of forwarded hosts all count as a match.
+    expect((await setup({ Origin: 'http://props.example', Host: 'props.example:80' })).status).not.toBe(403);
+    app = createApp(openDb(':memory:'), { webDir: '/nonexistent' });
+    expect((await setup({ Origin: 'https://props.example', Host: '127.0.0.1:3000', 'X-Forwarded-Host': 'Props.Example, 127.0.0.1' })).status).not.toBe(403);
+    // A proxy that rewrites Host and sends no X-Forwarded-Host needs PUBLIC_URL.
+    app = createApp(openDb(':memory:'), { webDir: '/nonexistent' });
+    const blocked = await setup({ Origin: 'https://props.example', Host: '127.0.0.1:3000' });
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error).toMatch(/PUBLIC_URL/);
+    process.env.PUBLIC_URL = 'https://props.example/';
+    try {
+      expect((await setup({ Origin: 'https://props.example', Host: '127.0.0.1:3000' })).status).toBe(200);
+    } finally { delete process.env.PUBLIC_URL; }
+  });
+
   it('keeps editors out of admin-only actions', async () => {
     await agent.post('/api/auth/setup').send({ username: 'admin', password: 'correct horse battery' });
     await agent.post('/api/auth/users').send({ username: 'helper', password: 'helper password 1' });
