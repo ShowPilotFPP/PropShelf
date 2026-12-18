@@ -37,6 +37,22 @@ docker compose up -d
 
 Data lives in `./data`. To set options, copy [.env.example](.env.example) to `.env` next to the compose file.
 
+### Windows (or macOS)
+
+The installer above is for Linux. On Windows, the easiest route is [Docker Desktop](https://www.docker.com/products/docker-desktop/) with the Docker steps above. To run it without Docker, install [Git](https://git-scm.com/download/win) and [Node.js](https://nodejs.org/) 22.13 or newer, then in PowerShell:
+
+```powershell
+git clone https://github.com/ShowPilotFPP/PropShelf.git
+cd PropShelf
+npm install
+npm run build
+npm start
+```
+
+Open **http://localhost:3000** and create your admin account. PropShelf runs while that PowerShell window is open; press **Ctrl+C** to stop it. Your data is kept in the `data` folder inside `PropShelf`.
+
+Use `npm start`, not `npm run dev`: dev mode (port 5173) is for working on PropShelf's code.
+
 ## Putting it on the internet
 
 PropShelf has its own sign-in, but always serve it over **HTTPS** through a reverse proxy, such as Caddy, Nginx Proxy Manager, Traefik or a Cloudflare Tunnel. Sign-in cookies are marked secure when the request arrives over HTTPS.
@@ -69,6 +85,7 @@ Any OpenID Connect provider works: Authentik, Authelia, Keycloak, Zitadel, Googl
 
 - **Standard install:** admins see a notice when a new release is out. Open **Account & settings → Updates → Update now**. PropShelf downloads the release, verifies its checksum, backs up the database to `data/backups`, switches over and restarts. If the new version exits within its first minute, it switches back to the previous one by itself. To roll back by hand: `sudo /opt/propshelf/current/bin/rollback.sh`.
 - **Docker:** `docker compose pull && docker compose up -d`, or turn on the optional Watchtower service in `docker-compose.yml`.
+- **Windows / macOS without Docker:** stop PropShelf with **Ctrl+C**, then in the `PropShelf` folder run `git pull`, `npm install`, `npm run build` and `npm start`. The in-app updater only works with the Linux install. Your `data` folder isn't touched by updates.
 
 ## How "fill in from a link" works
 
