@@ -31,6 +31,7 @@ export interface UpdateStatus {
   checkedAt: string | null;
   error: string | null;
   applying: string | null;
+  packaging: boolean;
 }
 
 async function fileToBase64(file: File): Promise<string> {
