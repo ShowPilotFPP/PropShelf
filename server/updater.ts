@@ -50,6 +50,8 @@ export interface UpdateStatus {
   error: string | null;
   /** Set while an update is being applied. */
   applying: string | null;
+  /** A newer release exists but its update package isn't attached yet (it's built a few minutes after publishing). */
+  packaging: boolean;
 }
 
 const repo = () => process.env.UPDATE_REPO || 'ShowPilotFPP/PropShelf';
@@ -59,7 +61,9 @@ let cache: { at: number; latest: ReleaseInfo | null; error: string | null } | nu
 let applying: string | null = null;
 
 export async function fetchLatest(force = false): Promise<{ latest: ReleaseInfo | null; error: string | null; at: number }> {
-  if (!force && cache && Date.now() - cache.at < CHECK_EVERY) return cache;
+  // A release found without its package is re-checked after a couple of minutes instead of six hours.
+  const ttl = cache?.latest && !(cache.latest.tarball && cache.latest.checksum) ? 120_000 : CHECK_EVERY;
+  if (!force && cache && Date.now() - cache.at < ttl) return cache;
   try {
     const apiBase = (process.env.UPDATE_API_BASE || 'https://api.github.com').replace(/\/$/, '');
     const res = await fetch(`${apiBase}/repos/${repo()}/releases/latest`, {
@@ -98,10 +102,15 @@ export async function fetchLatest(force = false): Promise<{ latest: ReleaseInfo 
 export async function updateStatus(force = false): Promise<UpdateStatus> {
   const current = await currentVersion();
   const { latest, error, at } = await fetchLatest(force);
+  const newer = Boolean(latest && compareVersions(latest.version, current) > 0);
+  const packaged = Boolean(latest?.tarball && latest?.checksum);
+  // Docker installs update from the image, so only standard installs wait for the package.
+  const needsPackage = installMode() !== 'docker';
   return {
     current,
     latest,
-    updateAvailable: Boolean(latest && compareVersions(latest.version, current) > 0),
+    updateAvailable: newer && (packaged || !needsPackage),
+    packaging: newer && needsPackage && !packaged,
     mode: installMode(),
     checkedAt: at ? new Date(at).toISOString() : null,
     error,
@@ -134,7 +143,7 @@ export async function applyUpdate(onDone: () => void): Promise<{ version: string
   const status = await updateStatus(true);
   const latest = status.latest;
   if (!latest || !status.updateAvailable) throw new Error('You are already on the newest version.');
-  if (!latest.tarball || !latest.checksum) throw new Error('That release has no update package attached.');
+  if (!latest.tarball || !latest.checksum) throw new Error('That release is still being packaged. Try again in a few minutes.');
 
   applying = latest.version;
   const dir = join(home, 'releases', latest.version);

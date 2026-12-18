@@ -124,7 +124,13 @@ function Updates() {
         <>
           <p className="text-sm mt-2">
             You have <span className="lsl-mono">{s.current}</span>.{' '}
-            {s.latest ? (s.updateAvailable ? <>Version <span className="lsl-mono">{s.latest.version}</span> is available.</> : 'This is the newest version.') : 'No releases published yet.'}
+            {s.latest
+              ? s.updateAvailable
+                ? <>Version <span className="lsl-mono">{s.latest.version}</span> is available.</>
+                : s.packaging
+                  ? <>Version <span className="lsl-mono">{s.latest.version}</span> was just published and is still being packaged. Check again in a few minutes.</>
+                  : 'This is the newest version.'
+              : 'No releases published yet.'}
           </p>
           {s.error && <p className="text-xs text-[#FFE08F] mt-1">Couldn’t reach GitHub: {s.error}</p>}
           {s.updateAvailable && s.latest?.notes && (
