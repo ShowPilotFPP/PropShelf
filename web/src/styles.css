@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+html, body { margin: 0; background: #061410; }
+.lsl-root {
+  font-family: 'Inter', system-ui, sans-serif;
+  --bg: #0B0D12; --surface: #141821; --surface-2: #1A1F2B; --border: #232937; --text: #F2F4F8; --muted: #8A93A6;
+}
+.lsl-display { font-family: 'Space Grotesk', 'Inter', sans-serif; }
+.lsl-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+.lsl-card { transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.lsl-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: 0 10px 40px -12px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+.lsl-drawer-enter { animation: lsl-slide .22s ease-out; }
+@keyframes lsl-slide { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }
+.lsl-fade { animation: lsl-fadein .18s ease-out; }
+@keyframes lsl-fadein { from { opacity: 0 } to { opacity: 1 } }
+.lsl-root input[type="checkbox"] { accent-color: var(--accent); }
+.lsl-themed { transition: background .6s ease; }
+.lsl-bulb { animation: lsl-twinkle 2.4s ease-in-out infinite; }
+@keyframes lsl-twinkle { 0%, 100% { opacity: 1; filter: brightness(1.1) } 50% { opacity: .35; filter: brightness(.7) } }
+.lsl-spin { animation: lsl-spin 1s linear infinite; }
+@keyframes lsl-spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .lsl-bulb, .lsl-spin, .lsl-drawer-enter, .lsl-fade { animation: none } .lsl-card:hover { transform: none } }
