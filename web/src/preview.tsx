@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Shape, Effect, XModel } from '../../shared/types';
 import { shapePoints, type Pt } from './geometry';
+import { groupSubmodels, groupCount, type SubGroup } from '../../shared/submodels';
 
 /** Node positions from the compact xy array; null where a node number is unused. */
 export function modelNodes(m: XModel): (Pt | null)[] {
@@ -28,7 +29,12 @@ export function hslToRgb(h: number, s: number, l: number): [number, number, numb
   return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
 }
 
-export type Focus = 'all' | 'cycle' | number;
+/** What the preview shows: the effect, one submodel (by index), or a whole group (index into groupSubmodels). */
+export type Focus = 'all' | 'cycle' | number | { group: number };
+
+/** Seconds one sweep through a group's members takes (plus a short rest). */
+const sweepSeconds = (n: number) => Math.min(4, Math.max(1.5, n * 0.12));
+const stepSeconds = (g: SubGroup | null) => (!g || g.kind === 'single' ? 1.8 : sweepSeconds(g.members.length) * 1.25 + 0.4);
 
 export function PixelPreview({ shape, effect, color, pixels, dim = false, model, focus = 'cycle', showCaption = true }: {
   shape: Shape; effect: Effect; color: string; pixels: number; dim?: boolean; model?: XModel | null; focus?: Focus; showCaption?: boolean;
@@ -62,7 +68,26 @@ export function PixelPreview({ shape, effect, color, pixels, dim = false, model,
     }
     const seeds = pts.map((_, i) => Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1));
     const subs = model?.subs ?? [];
-    const cycleLen = subs.length + 1;
+    const groups = subs.length ? groupSubmodels(subs) : [];
+    // Auto cycle: the whole model, then each group (a family sweeps once, a single shows briefly).
+    const steps: (SubGroup | null)[] = [null, ...groups];
+    const starts: number[] = [];
+    let cycleTotal = 0;
+    for (const g of steps) { starts.push(cycleTotal); cycleTotal += stepSeconds(g); }
+    // Node -> which member of a group it belongs to (in order) and where along that member's line.
+    const groupCache = new Map<number, Map<number, { k: number; pos: number }>>();
+    const groupInfo = (gi: number) => {
+      let m = groupCache.get(gi);
+      if (m) return m;
+      m = new Map();
+      const g = groups[gi];
+      g.members.forEach((si, k) => subs[si]?.lines.forEach(line => line.forEach((n, j) => {
+        if (!m!.has(n - 1)) m!.set(n - 1, { k, pos: line.length > 1 ? j / (line.length - 1) : 0 });
+      })));
+      if (g.parent !== undefined) subs[g.parent]?.lines.forEach(line => line.forEach(n => { if (!m!.has(n - 1)) m!.set(n - 1, { k: -1, pos: 0 }); }));
+      groupCache.set(gi, m);
+      return m;
+    };
     // per-node position along its line in the focused submodel
     const lineInfo = (si: number) => {
       const m = new Map<number, number>();
@@ -87,26 +112,47 @@ export function PixelPreview({ shape, effect, color, pixels, dim = false, model,
       const n = pts.length;
       const dot = model ? Math.max(1.3, Math.min(2.6, bh / 110)) : Math.max(1.6, Math.min(3.4, bw / 70));
 
-      // which submodel is focused
-      let si = -1;
+      // What to show: one submodel (si), a group (gi, swept from local time gt), or the effect.
+      let si = -1, gi = -1, gt = 0;
       if (model && subs.length) {
-        if (focus === 'cycle') { const k = Math.floor(t / 1.8) % cycleLen; si = k - 1; }
-        else if (typeof focus === 'number') si = focus;
+        if (focus === 'cycle') {
+          const tt = t % cycleTotal;
+          let k = steps.length - 1;
+          while (k > 0 && starts[k] > tt) k--;
+          const g = steps[k];
+          if (g?.kind === 'single') si = g.members[0];
+          else if (g) { gi = k - 1; gt = tt - starts[k]; }
+        } else if (typeof focus === 'number') si = focus;
+        else if (typeof focus === 'object') { const g = groups[focus.group]; if (g?.kind === 'single') si = g.members[0]; else if (g) { gi = focus.group; gt = t; } }
       }
       if (showCaption && model) {
-        const cap = si >= 0 ? `${subs[si].name} · ${subs[si].lines.reduce((s, l) => s + l.length, 0)}` : `Whole model · ${nodeCount(model)}`;
+        const g = gi >= 0 ? groups[gi] : null;
+        const cap = g ? `${g.label} · ${groupCount(g)}` : si >= 0 ? `${subs[si].name} · ${subs[si].lines.reduce((s, l) => s + l.length, 0)}` : `Whole model · ${nodeCount(model)}`;
         if (cap !== lastCaption) { lastCaption = cap; setCaption(cap); }
       }
       let focusMap: Map<number, number> | null = null;
       if (si >= 0) { focusMap = lineCache.get(si) ?? lineInfo(si); lineCache.set(si, focusMap); }
       const [fr, fg, fb] = si >= 0 ? hslToRgb((si * 137.5 + 20) % 360, 0.95, 0.62) : base;
+      // Group sweep: members light up one after another, each in its own hue around the color wheel.
+      const gmap = gi >= 0 ? groupInfo(gi) : null;
+      const glen = gi >= 0 ? groups[gi].members.length : 0;
+      const ghead = gi >= 0 ? ((gt % (sweepSeconds(glen) * 1.25)) / sweepSeconds(glen)) * glen : 0;
 
       for (let i = 0; i < n; i++) {
         const [x, y] = pts[i];
         if (x < 0) continue;
         let a: number;
         let cr = base[0], cg = base[1], cb = base[2];
-        if (focusMap) {
+        if (gmap) {
+          const info = gmap.get(i);
+          if (!info) a = 0.07;
+          else if (info.k < 0) a = 0.2;
+          else {
+            [cr, cg, cb] = hslToRgb((info.k / Math.max(1, glen)) * 300 + 20, 0.95, 0.62);
+            const d = ghead - info.k;
+            a = d >= 0 && d < 3 ? 1 - (d / 3) * 0.7 : 0.28;
+          }
+        } else if (focusMap) {
           const pos = focusMap.get(i);
           if (pos === undefined) { a = 0.07; }
           else {

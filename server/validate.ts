@@ -47,7 +47,7 @@ export function validateModel(v: unknown): XModel | null {
   if (typeof m !== 'object' || !Array.isArray(m.xy) || !Array.isArray(m.subs)) throw new BadRequest('The model data is not valid.');
   if (m.xy.length > 400_000 || m.xy.length % 2 !== 0 || !m.xy.every((n) => Number.isInteger(n) && n >= -1 && n < 100_000)) throw new BadRequest('The model data is not valid.');
   const nodes = m.xy.length / 2;
-  if (m.subs.length > 500) throw new BadRequest('The model has too many submodels.');
+  if (m.subs.length > 5000) throw new BadRequest('The model has too many submodels.');
   const subs = m.subs.map((s) => {
     if (!s || !Array.isArray(s.lines) || s.lines.length > 2000) throw new BadRequest('A submodel is not valid.');
     return {
