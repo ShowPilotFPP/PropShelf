@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<models type="exported">
+	<model name="Tiny Cane" DisplayAs="Custom" CustomHeight="10" CustomWidth="6" Depth="1" ScaleX="2.0" ScaleY="4.0" StartChannel="!Example Controller:1" CustomModelCompressed="1,9,1;2,6,1;3,3,1;4,1,2;5,1,3;6,2,4;7,4,4">
+		<faceInfo Mouth-AI-EyesOpen="/Users/someone/Faces/face_ai.png" Name="Face" Type="Matrix" />
+		<ControllerConnection Port="3" Protocol="ws2811" />
+		<subModel name="Hook" bufferstyle="Default" layout="horizontal" line0="4-7" type="ranges" />
+		<subModel name="Shaft" bufferstyle="Default" layout="horizontal" line0="1-3" type="ranges" />
+	</model>
+</models>

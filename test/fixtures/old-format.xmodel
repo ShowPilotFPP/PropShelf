@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<custommodel name="Tiny_Tree" parm1="5" parm2="4" Depth="1" StringType="RGB Nodes" CustomModel=",,1,,;,2,,3,;4,,5,,6;,,7,," SourceVersion="2024.01">
+<subModel name="Top" layout="horizontal" type="ranges" bufferstyle="Default" line0="1-3"/>
+<subModel name="Bottom" layout="horizontal" type="ranges" bufferstyle="Default" line0="6-4" line1="7"/>
+<subModel name="Empty" layout="horizontal" type="ranges" line0=""/>
+<subModel name="Buffer" type="subbuffer" subBuffer="0x0x50x50"/>
+<dimensions units="i" width="12" height="24" depth="1"/>
+</custommodel>
