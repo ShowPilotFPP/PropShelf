@@ -53,6 +53,11 @@ Open **http://localhost:3000** and create your admin account. PropShelf runs whi
 
 Use `npm start`, not `npm run dev`: dev mode (port 5173) is for working on PropShelf's code.
 
+Tips for Windows:
+
+- Use a **normal** PowerShell for these steps, not an administrator one. An administrator PowerShell starts in `C:\Windows\System32`, so the clone would land in a system folder. If that happened, clone again from `C:\` (`git clone https://github.com/ShowPilotFPP/PropShelf.git C:\PropShelf`).
+- If `npm` says **"running scripts is disabled on this system"**, PowerShell is blocking npm's script. Either allow scripts for your account once with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (answer **Y**), or type `npm.cmd` instead of `npm` (for example `npm.cmd install`). Command Prompt doesn't have this problem.
+
 #### Run it as a Windows service with NSSM (optional)
 
 To have PropShelf start with Windows and keep running without a PowerShell window, use [NSSM](https://nssm.cc/download). Download it, or install it with `choco install nssm`, and put `nssm.exe` on your PATH. Then, after the steps above (stop any copy running with `npm start` first), open **PowerShell as administrator** in the `PropShelf` folder:
