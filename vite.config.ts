@@ -5,7 +5,8 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   root: 'web',
   plugins: [react(), tailwindcss()],
-  build: { outDir: '../dist/web', emptyOutDir: true },
+  // Keep fonts and images as files: the server's Content-Security-Policy doesn't allow data: fonts.
+  build: { outDir: '../dist/web', emptyOutDir: true, assetsInlineLimit: 0 },
   server: { port: 5173, proxy: { '/api': 'http://localhost:3000' } },
   test: { root: '.', include: ['test/**/*.test.ts'] },
 } as any);

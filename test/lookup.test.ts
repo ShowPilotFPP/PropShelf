@@ -29,7 +29,7 @@ describe('extractFromHtml', () => {
     expect(r.pixels).toBe(450);
     expect(r.listedSize).toBe('47 × 24 × .395 in');
     expect(r.imageUrl).toBe('https://shop.example.com/wp-content/uploads/spiral.jpg');
-    expect(r.xmodelLinks).toEqual(['https://shop.example.com/file-library-download/11609/']);
+    expect(r.xmodelLinks).toEqual(['https://shop.example.com/downloads/model-123/']);
     expect(r.sources.price).toBe('meta');
   });
 
@@ -84,7 +84,7 @@ describe('lookupUrl', () => {
 
   it('blocks private and local addresses', async () => {
     await expect(lookupUrl('http://127.0.0.1/admin')).rejects.toThrow(/private/);
-    await expect(lookupUrl('http://192.168.1.10/')).rejects.toThrow(/private/);
+    await expect(lookupUrl('http://10.0.0.5/')).rejects.toThrow(/private/);
     await expect(lookupUrl('file:///etc/passwd')).rejects.toThrow(/http/);
   });
 });
