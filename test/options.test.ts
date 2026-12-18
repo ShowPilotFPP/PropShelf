@@ -110,6 +110,39 @@ describe('Shopify options and per-size node counts', () => {
   });
 });
 
+describe('models page with one card per prop (name, Download, "Shop this prop")', () => {
+  const stardust = {
+    title: 'Stardust 1500', vendor: 'Gilbert Engineering USA',
+    body_html: '<p>1500 node spinner, 47 inches tall</p>',
+    options: [{ name: 'Color', values: ['Black', 'White'] }, { name: 'Wiring Diagram', values: ['No', 'Yes'] }],
+    variants: [
+      { title: 'Black / No', option1: 'Black', option2: 'No', price: '400.00', available: true },
+      { title: 'White / Yes', option1: 'White', option2: 'Yes', price: '425.00', available: true },
+    ],
+  };
+
+  it('labels each download with its card, not just the buttons', () => {
+    const c = candidatesFromPage(fx('model-cards.html'), 'https://93.184.216.34/pages/xlights-models');
+    const sd = c.find((x) => x.url.endsWith('GE%20Stardust%201500.xmodel'));
+    expect(sd?.label).toMatch(/StarDust 1500 1500 pixels/);
+    expect(sd?.product).toBe('/products/stardust-1500');
+    expect(c.find((x) => x.url.includes('Star%20Gazer.xmodel'))?.product).toBe('/products/star-gazer');
+    expect(c.find((x) => x.url.includes('Gazer%20Back'))?.product).toBeUndefined();
+  });
+
+  it('loads the file whose card links to this product, even with color options', async () => {
+    const page = 'https://93.184.216.34/products/stardust-1500';
+    const r = await lookupUrl(`${page}?variant=52529072800056`, makeFetcher({
+      'https://93.184.216.34/products/stardust-1500.json': JSON.stringify({ product: stardust }),
+      [`${page}?variant=52529072800056`]: '<html><body><nav><a href="/pages/xlights-models">xLights Models</a></nav><h1>Stardust 1500</h1></body></html>',
+      'https://93.184.216.34/pages/xlights-models': fx('model-cards.html'),
+      'https://raw.githubusercontent.com/GEUSA/xmodels/refs/heads/master/xmodels/GE%20Stardust%201500.xmodel': tinyModel,
+    }));
+    expect(r.model?.name).toBe('M');
+    expect(r.modelCandidates.map((c) => c.url)).toEqual(['https://raw.githubusercontent.com/GEUSA/xmodels/refs/heads/master/xmodels/GE%20Stardust%201500.xmodel']);
+  });
+});
+
 describe('matching helpers', () => {
   it('normalises sizes and node counts', () => {
     expect(specTokens('Bat 24" (50 nodes)')).toEqual(['24in', '50n']);
