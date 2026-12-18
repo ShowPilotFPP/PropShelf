@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, copyFileSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Holiday, Prop, PropInput, XModel } from '../shared/types.js';
@@ -76,7 +76,13 @@ export function backupDb(dbPath: string, label: string): string | null {
   const dir = join(dirname(dbPath), 'backups');
   mkdirSync(dir, { recursive: true });
   const dest = join(dir, `propshelf-${label}-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
-  copyFileSync(dbPath, dest);
+  // VACUUM INTO makes a consistent copy even while the app has the database open (WAL mode).
+  const src = new DatabaseSync(dbPath);
+  try {
+    src.prepare('VACUUM INTO ?').run(dest);
+  } finally {
+    src.close();
+  }
   return dest;
 }
 

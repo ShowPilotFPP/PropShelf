@@ -61,7 +61,8 @@ let applying: string | null = null;
 export async function fetchLatest(force = false): Promise<{ latest: ReleaseInfo | null; error: string | null; at: number }> {
   if (!force && cache && Date.now() - cache.at < CHECK_EVERY) return cache;
   try {
-    const res = await fetch(`https://api.github.com/repos/${repo()}/releases/latest`, {
+    const apiBase = (process.env.UPDATE_API_BASE || 'https://api.github.com').replace(/\/$/, '');
+    const res = await fetch(`${apiBase}/repos/${repo()}/releases/latest`, {
       headers: { accept: 'application/vnd.github+json', 'user-agent': 'PropShelf-updater' },
       signal: AbortSignal.timeout(10_000),
     });

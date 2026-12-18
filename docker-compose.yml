@@ -1,0 +1,25 @@
+# PropShelf with Docker. Copy .env.example to .env (optional), then: docker compose up -d
+services:
+  propshelf:
+    image: ghcr.io/showpilotfpp/propshelf:latest
+    container_name: propshelf
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/data
+
+  # Optional: update PropShelf automatically when a new release is published.
+  # Uncomment to enable. It only watches containers labelled below.
+  # watchtower:
+  #   image: containrrr/watchtower
+  #   restart: unless-stopped
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock
+  #   command: --label-enable --cleanup --schedule "0 0 4 * * *"
+  # (and add to the propshelf service:)
+  #   labels:
+  #     - com.centurylinklabs.watchtower.enable=true

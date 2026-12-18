@@ -123,10 +123,12 @@ export function createApp(db: Db, opts: { webDir?: string; onUpdateApplied?: () 
   api.get('/update', auth.requireAdmin, async (_req, res) => res.json(await updateStatus()));
   api.post('/update/check', auth.requireAdmin, async (_req, res) => res.json(await updateStatus(true)));
   api.post('/update/apply', auth.requireAdmin, async (_req, res) => {
-    const result = await applyUpdate(() => {
-      opts.onUpdateApplied?.();
-    });
-    res.json({ ...result, restarting: true });
+    try {
+      const result = await applyUpdate(() => opts.onUpdateApplied?.());
+      res.json({ ...result, restarting: true });
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+    }
   });
 
   app.use('/api', api);
