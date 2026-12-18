@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { FieldSource, Holiday, LookupResult, LookupVariant, Prop, PropInput } from '../../../shared/types';
 import { planStrands, type StrandOption } from '../../../shared/pixels';
 import { api } from '../api';
 import { PixelPreview, nodeCount, subColor, type Focus } from '../preview';
+import { groupSubmodels, groupCount, type SubGroup } from '../../../shared/submodels';
 import { SHAPES, EFFECTS } from '../geometry';
 import { Icon, Field, inputCls, labelCls, money } from '../ui';
 import { strandSummary } from '../util';
@@ -335,25 +336,7 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
         </div>
 
         {d.model && d.model.subs.length > 0 && (
-          <div>
-            <p className={labelCls}>Submodels <span className="lsl-mono text-[#5D6577]">({d.model.subs.length})</span></p>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Preview submodel">
-              {(['cycle', 'all'] as const).map((f) => (
-                <button key={f} type="button" onClick={() => setFocus(f)}
-                  className={`px-2.5 py-1 rounded-md text-xs border transition ${btn} ${focus === f ? 'bg-[#F2F4F8] text-[#0B0D12] border-transparent' : 'border-[var(--border)] text-[#C9D0DD] hover:border-[var(--border-strong)]'}`}>
-                  {f === 'cycle' ? 'Auto cycle' : 'Whole model'}
-                </button>
-              ))}
-              {d.model.subs.map((sm, i) => (
-                <button key={sm.name + i} type="button" onClick={() => setFocus(i)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition ${btn} ${focus === i ? 'bg-[var(--border)] text-[#F2F4F8] border-[var(--border-strong)]' : 'border-[var(--border)] text-[#C9D0DD] hover:border-[var(--border-strong)]'}`}>
-                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: subColor(i) }} />
-                  {sm.name}
-                  <span className="lsl-mono text-[#5D6577]">{sm.lines.reduce((s2, l) => s2 + l.length, 0)}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <SubmodelPicker model={d.model} focus={focus} setFocus={setFocus} btn={btn} labelCls={labelCls} />
         )}
 
         <Labeled label="Name" src={sources.name} error={errors.name}>
@@ -487,6 +470,105 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Submodels grouped into families, effect sets and singles, with search; picks what the preview shows. */
+function SubmodelPicker({ model, focus, setFocus, btn, labelCls }: {
+  model: NonNullable<PropDraft['model']>; focus: Focus; setFocus: (f: Focus) => void; btn: string; labelCls: string;
+}) {
+  const subs = model.subs;
+  const groups = useMemo(() => groupSubmodels(subs), [subs]);
+  const groupOf = useMemo(() => {
+    const m = new Map<number, number>();
+    groups.forEach((g, gi) => { g.members.forEach((i) => m.set(i, gi)); if (g.parent !== undefined) m.set(g.parent, gi); });
+    return m;
+  }, [groups]);
+  const [query, setQuery] = useState('');
+  const size = (i: number) => subs[i].lines.reduce((s2, l) => s2 + l.length, 0);
+  const selectedGroup = typeof focus === 'object' ? focus.group : typeof focus === 'number' ? groupOf.get(focus) ?? -1 : -1;
+  const open = selectedGroup >= 0 && groups[selectedGroup]?.kind !== 'single' ? groups[selectedGroup] : null;
+  const chip = (active: boolean) => `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition ${btn} ${active ? 'bg-[var(--border)] text-[#F2F4F8] border-[var(--border-strong)]' : 'border-[var(--border)] text-[#C9D0DD] hover:border-[var(--border-strong)]'}`;
+  const rainbow = 'conic-gradient(from 20deg, hsl(20 95% 62%), hsl(120 95% 62%), hsl(220 95% 62%), hsl(320 95% 62%), hsl(20 95% 62%))';
+  const q = query.trim().toLowerCase();
+  const matches = q ? subs.map((sm, i) => ({ sm, i })).filter(({ sm }) => sm.name.toLowerCase().includes(q)) : [];
+
+  const members = open && (
+    <div className="mt-2 rounded-lg border border-[var(--border)] p-2.5">
+      <p className="lsl-mono text-[10px] uppercase tracking-wider text-[#5D6577] mb-1.5">{open.label} · pick one</p>
+      <div className="flex flex-wrap gap-1 max-h-40 overflow-y-auto">
+        <button type="button" onClick={() => setFocus({ group: selectedGroup })} aria-pressed={typeof focus === 'object'} className={chip(typeof focus === 'object')}>All, in order</button>
+        {open.parent !== undefined && (
+          <button type="button" onClick={() => setFocus(open.parent!)} aria-pressed={focus === open.parent} className={chip(focus === open.parent)}>Whole effect</button>
+        )}
+        {open.members.map((i) => (
+          <button key={i} type="button" onClick={() => setFocus(i)} aria-pressed={focus === i} className={chip(focus === i)}>{subs[i].name}</button>
+        ))}
+      </div>
+    </div>
+  );
+  const section = (title: string, kind: SubGroup['kind']) => {
+    const list = groups.map((g, gi) => ({ g, gi })).filter(({ g }) => g.kind === kind);
+    if (!list.length) return null;
+    return (
+      <div className="mt-3">
+        <p className="lsl-mono text-[10px] uppercase tracking-wider text-[#5D6577] mb-1.5">{title} <span className="normal-case">({list.length})</span></p>
+        <div className="flex flex-wrap gap-1.5">
+          {list.map(({ g, gi }) => {
+            const active = kind === 'single' ? focus === g.members[0] : selectedGroup === gi;
+            return (
+              <button key={gi} type="button" aria-pressed={active}
+                onClick={() => setFocus(kind === 'single' ? g.members[0] : { group: gi })} className={chip(active)}>
+                <span className="w-2 h-2 rounded-full" style={{ background: kind === 'single' ? subColor(g.members[0]) : rainbow }} />
+                {g.label}
+                <span className="lsl-mono text-[#5D6577]">{kind === 'single' ? size(g.members[0]) : groupCount(g)}</span>
+              </button>
+            );
+          })}
+        </div>
+        {open?.kind === kind && members}
+      </div>
+    );
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <p className={`${labelCls} !mb-0`}>Submodels <span className="lsl-mono text-[#5D6577]">({subs.length}{groups.length < subs.length ? ` in ${groups.length} groups` : ''})</span></p>
+        {subs.length > 12 && (
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search submodels" aria-label="Search submodels"
+            className="w-40 rounded-md border border-[var(--border)] bg-transparent px-2 py-1 text-xs text-[#F2F4F8] placeholder:text-[#5D6577] focus:outline-none focus:border-[var(--border-strong)]" />
+        )}
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Preview">
+        {(['cycle', 'all'] as const).map((f) => (
+          <button key={f} type="button" onClick={() => setFocus(f)} aria-pressed={focus === f}
+            className={`px-2.5 py-1 rounded-md text-xs border transition ${btn} ${focus === f ? 'bg-[#F2F4F8] text-[#0B0D12] border-transparent' : 'border-[var(--border)] text-[#C9D0DD] hover:border-[var(--border-strong)]'}`}>
+            {f === 'cycle' ? 'Auto cycle' : 'Whole model'}
+          </button>
+        ))}
+      </div>
+
+      {q ? (
+        <div className="mt-3">
+          <p className="lsl-mono text-[10px] uppercase tracking-wider text-[#5D6577] mb-1.5">{matches.length} match{matches.length === 1 ? '' : 'es'}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {matches.slice(0, 150).map(({ sm, i }) => (
+              <button key={i} type="button" onClick={() => setFocus(i)} aria-pressed={focus === i} className={chip(focus === i)}>
+                <span className="w-1.5 h-1.5 rounded-full" style={{ background: subColor(i) }} />{sm.name}<span className="lsl-mono text-[#5D6577]">{size(i)}</span>
+              </button>
+            ))}
+            {matches.length > 150 && <span className="text-xs text-[#5D6577] self-center">…and {matches.length - 150} more</span>}
+          </div>
+        </div>
+      ) : (
+        <>
+          {section('Families', 'series')}
+          {section('Effect sets', 'set')}
+          {section('Individual', 'single')}
+        </>
+      )}
     </div>
   );
 }

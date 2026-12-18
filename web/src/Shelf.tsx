@@ -11,6 +11,7 @@ import { ManageHolidays } from './components/ManageHolidays';
 import { PixelPricing } from './components/PixelPricing';
 import { AccountDialog } from './components/AccountDialog';
 import { UpdateNotice } from './components/UpdateNotice';
+import { groupSubmodels } from '../../shared/submodels';
 
 export function Shelf({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [state, setState] = useState<State | null>(null);
@@ -195,7 +196,7 @@ export function Shelf({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
                       <>
                         <span className="lsl-mono inline-flex items-center gap-1 rounded-md bg-[var(--bg)]/80 border border-[var(--border)] px-2 py-1 text-[11px] text-[#C9D0DD]" title={p.xmodelName}>{Icon.file} xmodel</span>
                         {p.model && p.model.subs.length > 0 && (
-                          <span className="lsl-mono rounded-md bg-[var(--bg)]/80 border border-[var(--border)] px-2 py-1 text-[11px]" style={{ color: accent }}>{p.model.subs.length} submodels</span>
+                          <span className="lsl-mono rounded-md bg-[var(--bg)]/80 border border-[var(--border)] px-2 py-1 text-[11px]" style={{ color: accent }}>{p.model.subs.length} submodels{(() => { const n = groupSubmodels(p.model.subs).length; return n <= p.model.subs.length * 0.8 ? ` · ${n} groups` : ''; })()}</span>
                         )}
                       </>
                     ) : (
