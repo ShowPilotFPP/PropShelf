@@ -87,6 +87,27 @@ props.example.com {
 }
 ```
 
+#### Behind IIS (Windows)
+
+IIS can proxy PropShelf using two free Microsoft add-ons: **URL Rewrite** and **Application Request Routing (ARR)**. Install both from [iis.net](https://www.iis.net/downloads/microsoft/url-rewrite) ([ARR](https://www.iis.net/downloads/microsoft/application-request-routing)), then reopen IIS Manager. PropShelf should already be running on the same machine at `http://localhost:3000` (see [Windows](#windows-or-macos); the NSSM service works well for this).
+
+1. **Turn on proxying and allow the headers PropShelf needs.** In an administrator PowerShell:
+
+   ```powershell
+   $appcmd = "$env:windir\system32\inetsrv\appcmd.exe"
+   & $appcmd set config -section:system.webServer/proxy /enabled:"True" /includePortInXForwardedFor:"False" /commit:apphost
+   & $appcmd set config -section:system.webServer/rewrite/allowedServerVariables /+"[name='HTTP_X_FORWARDED_HOST']" /commit:apphost
+   & $appcmd set config -section:system.webServer/rewrite/allowedServerVariables /+"[name='HTTP_X_FORWARDED_PROTO']" /commit:apphost
+   ```
+
+   The same settings are in IIS Manager: click the server, open **Application Request Routing Cache → Server Proxy Settings**, tick **Enable proxy** and untick **Include TCP port from client IP**; then open **URL Rewrite → View Server Variables** and add the two names.
+
+2. **Create the site.** Make an empty folder such as `C:\inetpub\propshelf` and copy [deploy/iis/web.config](deploy/iis/web.config) into it. In IIS Manager, **Sites → Add Website**: point it at that folder and add a binding for your host name, for example `props.example.com`. For HTTPS, add an `https` binding with a certificate; [win-acme](https://www.win-acme.com/) can get a free Let's Encrypt one.
+
+3. Open your address. If IIS shows **HTTP Error 500.50 (URL Rewrite Module Error)**, the two server variables from step 1 aren't allowed yet. If IIS shows **502.3**, PropShelf isn't running on port 3000. If saving in PropShelf says **Cross-site request blocked**, set `PUBLIC_URL` to your address and restart PropShelf.
+
+The `web.config` sends every request to `127.0.0.1:3000` and tells PropShelf the address the browser used and whether the visit was HTTPS, so sign-in cookies are marked secure. Because IIS runs on the same machine, the default `TRUST_PROXY` already trusts it.
+
 If the proxy runs on another machine, set `TRUST_PROXY` to its address so PropShelf sees real visitor addresses (used for sign-in lockouts) and knows the request was HTTPS.
 
 If signing up or saving says **Cross-site request blocked**, your proxy is changing the address PropShelf sees. Set `PUBLIC_URL` to the address you open PropShelf at (for example `PUBLIC_URL=https://props.example.com`) and restart. The error message shows both addresses, and the server log has the same line.
