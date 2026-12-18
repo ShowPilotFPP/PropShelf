@@ -50,20 +50,35 @@ async function main() {
   const hours = Number(process.env.PRICE_CHECK_HOURS ?? 24);
   if (hours > 0) {
     const recheck = async () => {
+      const slowedDown = new Set<string>();
       for (const p of db.listProps()) {
         if (!p.url || p.bought) continue;
         const last = p.priceCheckedAt ? Date.parse(p.priceCheckedAt) : 0;
         if (Date.now() - last < hours * 3600_000 * 0.9) continue;
+        let host = '';
         try {
-          const r = await lookupUrl(p.url);
+          host = new URL(p.url).hostname;
+        } catch {
+          /* checked below */
+        }
+        if (slowedDown.has(host)) continue;
+        try {
+          const r = await lookupUrl(p.url, undefined, { priceOnly: true });
           const v = variantForLabel(r, p.optionLabel);
           // With options, only trust the price of the option that was picked.
           db.recordPriceCheck(p.id, v ? v.price : r.variants.length && p.optionLabel ? null : r.price ?? null, v?.inStock ?? r.inStock ?? null);
-        } catch {
+        } catch (e) {
+          // A store that asked us to slow down is left alone until the next run.
+          if ((e as { status?: number }).status === 429 || (e as { status?: number }).status === 503) {
+            slowedDown.add(host);
+            continue;
+          }
           db.recordPriceCheck(p.id, null, null);
         }
         await new Promise((r) => setTimeout(r, 5_000)); // be polite to vendor sites
       }
+      // Try the stores that pushed back again in a couple of hours rather than a whole day.
+      if (slowedDown.size) setTimeout(recheck, 2 * 3600_000).unref();
     };
     setTimeout(recheck, 120_000);
     setInterval(recheck, Math.max(1, hours) * 3600_000).unref();

@@ -126,7 +126,7 @@ export function createApp(db: Db, opts: { webDir?: string; onUpdateApplied?: () 
     const p = db.getProp(String(req.params.id));
     if (!p) return res.status(404).json({ error: 'That prop no longer exists.' });
     if (!p.url) throw new BadRequest('This prop has no buy link.');
-    const r = await lookupUrl(p.url);
+    const r = await lookupUrl(p.url, undefined, { priceOnly: true });
     const v = variantForLabel(r, p.optionLabel);
     db.recordPriceCheck(p.id, v ? v.price : r.variants.length && p.optionLabel ? null : r.price ?? null, v?.inStock ?? r.inStock ?? null);
     res.json(db.getProp(p.id));

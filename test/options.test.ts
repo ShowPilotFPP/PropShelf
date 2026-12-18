@@ -143,6 +143,20 @@ describe('models page with one card per prop (name, Download, "Shop this prop")'
   });
 });
 
+describe('price checks', () => {
+  it('only fetch the product data, not the models page or model file', async () => {
+    const page = 'https://93.184.216.34/products/stardust-1500';
+    const log: string[] = [];
+    const r = await lookupUrl(page, makeFetcher({
+      'https://93.184.216.34/products/stardust-1500.json': JSON.stringify({ product: { title: 'Stardust 1500', variants: [{ title: 'Default', price: '400.00', available: true }] } }),
+      [page]: '<html><body><nav><a href="/pages/xlights-models">xLights Models</a></nav><h1>Stardust 1500</h1></body></html>',
+      'https://93.184.216.34/pages/xlights-models': fx('model-cards.html'),
+    }, log), { priceOnly: true });
+    expect(r.price).toBe(400);
+    expect(log).toEqual(['https://93.184.216.34/products/stardust-1500.json']);
+  });
+});
+
 describe('matching helpers', () => {
   it('normalises sizes and node counts', () => {
     expect(specTokens('Bat 24" (50 nodes)')).toEqual(['24in', '50n']);
