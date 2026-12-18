@@ -35,9 +35,16 @@ NODE_BIN="$(command -v node)"
 
 say "Finding the latest release of $REPO"
 API="https://api.github.com/repos/$REPO/releases/latest"
-JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' "$API")" || die "Could not reach GitHub."
-TAR_URL="$(printf '%s' "$JSON" | grep -o '"browser_download_url": *"[^"]*propshelf-[^"]*\.tar\.gz"' | head -n1 | sed 's/.*"\(https[^"]*\)"/\1/')"
-[ -n "$TAR_URL" ] || die "The latest release has no install package."
+CODE="$(curl -sS -o "${TMPDIR:-/tmp}/propshelf-release.json" -w '%{http_code}' -H 'Accept: application/vnd.github+json' "$API" || true)"
+case "$CODE" in
+  200) ;;
+  404) die "No PropShelf release has been published yet. Try again once one is out." ;;
+  403|429) die "GitHub is rate-limiting this address. Wait a few minutes and try again." ;;
+  *) die "Could not reach GitHub (HTTP ${CODE:-no answer})." ;;
+esac
+JSON="$(cat "${TMPDIR:-/tmp}/propshelf-release.json")"; rm -f "${TMPDIR:-/tmp}/propshelf-release.json"
+TAR_URL="$(printf '%s' "$JSON" | grep -o '"browser_download_url": *"[^"]*propshelf-[^"]*\.tar\.gz"' | head -n1 | sed 's/.*"\(https[^"]*\)"/\1/' || true)"
+[ -n "$TAR_URL" ] || die "The newest release doesn't have its install package yet (it's attached a few minutes after publishing). Try again shortly."
 SUM_URL="$TAR_URL.sha256"
 FILE="$(basename "$TAR_URL")"
 VERSION="${FILE#propshelf-}"; VERSION="${VERSION%.tar.gz}"
