@@ -274,6 +274,12 @@ export function PropDrawer({ draft, holidays, strands, onClose, onSaved, onDelet
         <Field label="Buy link" error={errors.url}>
           <div className="flex gap-2">
             <input className={inputCls} value={d.url} onChange={(e) => set('url', e.target.value)} placeholder="https://" />
+            {/^https?:\/\//i.test(d.url) && (
+              <a href={d.url} target="_blank" rel="noopener noreferrer" title="Open the store page"
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 rounded-lg text-sm font-semibold text-[#0B0D12] hover:brightness-110 ${btn}`} style={{ background: 'var(--accent)' }}>
+                {Icon.cart} Buy
+              </a>
+            )}
             {d.id && d.url && (
               <button type="button" onClick={recheck} disabled={busy === 'recheck'} title="Check the price and stock now"
                 className={`shrink-0 px-3 rounded-lg border border-[var(--border)] text-[#C9D0DD] hover:text-[#F2F4F8] disabled:opacity-50 ${btn}`}>

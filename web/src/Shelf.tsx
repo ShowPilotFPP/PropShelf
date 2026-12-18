@@ -22,6 +22,8 @@ export function Shelf({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
   const [editing, setEditing] = useState<PropDraft | null>(null);
   const [dialog, setDialog] = useState<null | 'categories' | 'pixels' | 'account'>(null);
   const [toast, setToast] = useState('');
+  // After a Buy click, offer to mark that prop bought (the store opens in a new tab).
+  const [boughtPrompt, setBoughtPrompt] = useState<Prop | null>(null);
 
   const load = useCallback(() => {
     api.state().then(setState).catch((e: Error) => {
@@ -32,6 +34,7 @@ export function Shelf({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
   useEffect(load, [load]);
   useEffect(() => { if (active) localSet('propshelf.tab', active); }, [active]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 4000); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => { if (!boughtPrompt) return; const t = setTimeout(() => setBoughtPrompt(null), 20000); return () => clearTimeout(t); }, [boughtPrompt]);
 
   const holidays = state?.holidays ?? [];
   const props = state?.props ?? [];
@@ -134,7 +137,14 @@ export function Shelf({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
           <Stat label="Pixels still to buy" value={fmt(stats.pixelsToBuy)} accent={accent} big
             sub={<>
               <span className="block">{strandSummary(stats.pixelPlan.strands, strands) || `${fmt(stats.totalPixels)} total in ${holiday?.name ?? ''}`}</span>
-              <button onClick={() => setDialog('pixels')} className="underline decoration-dotted hover:text-[#F2F4F8]">Pixel pricing</button>
+              <span className="flex flex-wrap gap-x-3 gap-y-1">
+                <button onClick={() => setDialog('pixels')} className="underline decoration-dotted hover:text-[#F2F4F8]">Pixel pricing</button>
+                {strands.filter(o => o.url && (stats.pixelPlan.strands[o.id] ?? 0) > 0).map(o => (
+                  <a key={o.id} href={o.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-[#F2F4F8]" style={{ color: accent }}>
+                    Buy {o.count}ct{o.vendor ? ` at ${o.vendor}` : ''} {Icon.ext}
+                  </a>
+                ))}
+              </span>
             </>} />
           <Stat label="Still to spend" value={money(stats.propCost + stats.pixelCost) === '—' ? '$0' : money(stats.propCost + stats.pixelCost)}
             sub={<>
@@ -230,7 +240,17 @@ export function Shelf({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
                   {p.notes && <p className="text-xs text-[#8A93A6] leading-relaxed line-clamp-2">{p.notes}</p>}
 
                   <div className="mt-auto flex items-center justify-between pt-1">
-                    <span className="lsl-mono text-sm text-[#C9D0DD]">{money(p.price * p.qty)}</span>
+                    <span className="flex items-center gap-2.5">
+                      {p.url && !p.bought && (
+                        <a href={p.url} target="_blank" rel="noopener noreferrer" onClick={() => setBoughtPrompt(p)}
+                          aria-label={`Buy ${p.name}${p.vendor ? ` from ${p.vendor}` : ''} (opens the store)`}
+                          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold text-[#0B0D12] hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] focus-visible:ring-[var(--accent)]"
+                          style={{ background: accent }}>
+                          {Icon.cart} Buy
+                        </a>
+                      )}
+                      <span className="lsl-mono text-sm text-[#C9D0DD]">{money(p.price * p.qty)}</span>
+                    </span>
                     <label className="inline-flex items-center gap-2 text-sm cursor-pointer select-none text-[#C9D0DD]">
                       <input type="checkbox" checked={p.bought} onChange={() => toggleBought(p)} className="w-4 h-4" />
                       Bought
@@ -263,7 +283,15 @@ export function Shelf({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
       )}
       {dialog === 'pixels' && <PixelPricing strands={strands} onClose={() => setDialog(null)} onSaved={list => { setState(s => s && ({ ...s, strands: list })); setDialog(null); }} />}
       {dialog === 'account' && <AccountDialog me={me} onClose={() => setDialog(null)} onSignedOut={onSignedOut} onOpenPixels={() => setDialog('pixels')} onOpenCategories={() => setDialog('categories')} />}
-      {toast && <div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] px-4 py-2.5 text-sm shadow-xl lsl-fade">{toast}</div>}
+      {boughtPrompt && (
+        <div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center gap-3 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] px-4 py-2.5 text-sm shadow-xl lsl-fade">
+          <span>Did you buy {boughtPrompt.name}{boughtPrompt.qty > 1 ? ` (×${boughtPrompt.qty})` : ''}?</span>
+          <button onClick={() => { const p = props.find(x => x.id === boughtPrompt.id); setBoughtPrompt(null); if (p && !p.bought) toggleBought(p); }}
+            className="rounded-md px-2.5 py-1 text-xs font-semibold text-[#0B0D12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]" style={{ background: accent }}>Mark bought</button>
+          <button onClick={() => setBoughtPrompt(null)} className="text-xs text-[#8A93A6] hover:text-[#F2F4F8] underline">Not yet</button>
+        </div>
+      )}
+      {toast && !boughtPrompt && <div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] px-4 py-2.5 text-sm shadow-xl lsl-fade">{toast}</div>}
     </div>
   );
 }
